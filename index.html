@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mobility-Reservierungsrechner</title>
+  <meta name="theme-color" content="#0f172a">
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #0f172a;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 24px 16px 40px;
+      line-height: 1.45;
+    }
+    h1 { font-size: 1.55rem; margin-bottom: 6px; }
+    .subtitle { color: var(--muted); margin-top: 0; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      margin-top: 18px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+    }
+    label {
+      display: block;
+      margin-top: 14px;
+      font-weight: 650;
+      font-size: 0.95rem;
+    }
+    input, select {
+      width: 100%;
+      padding: 12px;
+      margin-top: 6px;
+      font-size: 1rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-sizing: border-box;
+      background: white;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 650px) {
+      .row { grid-template-columns: 1fr; gap: 0; }
+    }
+    button {
+      width: 100%;
+      margin-top: 18px;
+      padding: 13px 16px;
+      font-size: 1rem;
+      font-weight: 700;
+      color: white;
+      background: var(--accent);
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+    .result {
+      font-size: 1.35rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .details { color: var(--muted); }
+    .pill {
+      display: inline-block;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      margin-top: 8px;
+      font-size: 0.9rem;
+      font-weight: 650;
+    }
+    small { color: var(--muted); display: block; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Mobility-Reservierungsrechner</h1>
+  <p class="subtitle">Für externe psychiatrische Visiten in 30-Minuten-Taktung.</p>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label for="patients">Anzahl Patienten</label>
+        <input id="patients" type="number" min="1" step="1" value="1">
+      </div>
+      <div>
+        <label for="visitMin">Minuten pro Patient</label>
+        <input id="visitMin" type="number" min="1" step="1" value="45">
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="driveMin">Fahrtzeit hin und zurück gesamt (Min.)</label>
+        <input id="driveMin" type="number" min="0" step="1" value="60">
+      </div>
+      <div>
+        <label for="adminMin">Übergang/Parkieren/Doku gesamt (Min.)</label>
+        <input id="adminMin" type="number" min="0" step="1" value="10">
+      </div>
+    </div>
+
+    <label for="risk">Risikostufe</label>
+    <select id="risk">
+      <option value="0">Grün: stabil / gut planbar (+0 Min.)</option>
+      <option value="30" selected>Gelb: normal psychiatrisch / unklare Dauer (+30 Min.)</option>
+      <option value="60">Rot: Krisenrisiko / Erstvisite / letzte Visite (+60 Min.)</option>
+    </select>
+
+    <div class="row">
+      <div>
+        <label for="blockCost">Kosten für 30 Min. Zusatzzeit (CHF)</label>
+        <input id="blockCost" type="number" min="0" step="0.1" value="8">
+      </div>
+      <div>
+        <label for="penalty">Strafgebühr bei Überziehung (CHF)</label>
+        <input id="penalty" type="number" min="0" step="1" value="50">
+      </div>
+    </div>
+
+    <button onclick="calc()">Berechnen</button>
+  </div>
+
+  <div class="card">
+    <div class="result" id="reservation"></div>
+    <div class="pill" id="timeblock"></div>
+    <p class="details" id="details"></p>
+    <p class="details" id="threshold"></p>
+    <small>Logik: Basiszeit = Patienten × Visitenzeit + Fahrtzeit + Übergang. Danach Aufrundung auf 30 Minuten. Je nach Risikostufe wird zusätzlich 0/30/60 Minuten Puffer addiert.</small>
+  </div>
+
+<script>
+function roundUp30(x) {
+  return Math.ceil(x / 30) * 30;
+}
+
+function fmt(min) {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (h === 0) return m + " Min.";
+  return h + " Std." + (m ? " " + m + " Min." : "");
+}
+
+function calc() {
+  const patients = Number(document.getElementById('patients').value || 0);
+  const visitMin = Number(document.getElementById('visitMin').value || 0);
+  const driveMin = Number(document.getElementById('driveMin').value || 0);
+  const adminMin = Number(document.getElementById('adminMin').value || 0);
+  const riskBuffer = Number(document.getElementById('risk').value || 0);
+  const blockCost = Number(document.getElementById('blockCost').value || 0);
+  const penalty = Number(document.getElementById('penalty').value || 0);
+
+  const base = patients * visitMin + driveMin + adminMin;
+  const rounded = roundUp30(base);
+  const total = rounded + riskBuffer;
+  const threshold = penalty > 0 ? (blockCost / penalty * 100) : 0;
+
+  document.getElementById('reservation').innerText =
+    "Empfohlene Reservierungsdauer: " + fmt(total);
+
+  document.getElementById('timeblock').innerText =
+    "Mobility-Block: " + Math.ceil(total / 30) + " × 30 Min.";
+
+  document.getElementById('details').innerText =
+    "Basiszeit: " + fmt(base) + " → auf 30-Min.-Takt gerundet: " + fmt(rounded) +
+    " + Risikopuffer: " + fmt(riskBuffer) + ".";
+
+  document.getElementById('threshold').innerText =
+    "Ein zusätzlicher 30-Min.-Block lohnt sich wirtschaftlich ab ca. " +
+    threshold.toFixed(1) + "% Überziehungsrisiko.";
+}
+
+document.querySelectorAll("input, select").forEach(el => el.addEventListener("input", calc));
+calc();
+</script>
+</body>
+</html>
